@@ -4,7 +4,7 @@ A closed-loop system that processes real-time wearable biosensor data (electrode
 
 ![Demo walkthrough: baseline monitoring, an autonomous low-arousal intervention, and the tonic/phasic signal decomposition view](docs/demo.gif)
 
-*Left to right: (1) baseline established, agent monitoring quietly; (2) agent autonomously detects sustained low arousal and opens a supportive conversation; (3) Signal Analysis view showing the Butterworth-filtered tonic/phasic decomposition with a live time cursor. Captured from the real app running against a WESAD subject recording.*
+*Left to right: (1) baseline established, agent monitoring quietly; (2) agent autonomously detects sustained low arousal and opens a supportive conversation; (3) Escalation Protocol view with a trusted contact configured for safety escalation; (4) Live Monitoring view showing the real-time arousal readout and alert-threshold status; (5) Signal Analysis view showing the Butterworth-filtered tonic/phasic decomposition with a live time cursor. Captured from the real app running against a WESAD subject recording; subject demographic fields are masked.*
 
 ## What it does
 
