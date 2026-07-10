@@ -821,6 +821,33 @@
     }
 
     /**
+     * Formats a duration in seconds as elapsed HH:MM:SS, with no calendar date.
+     * @param {number} totalSeconds - Elapsed seconds since session/recording start
+     * @returns {string} Formatted elapsed time string (HH:MM:SS)
+     */
+    function formatElapsedTime(totalSeconds) {
+        const s = Math.max(0, Math.floor(totalSeconds));
+        const hours = String(Math.floor(s / 3600)).padStart(2, '0');
+        const minutes = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+        const seconds = String(s % 60).padStart(2, '0');
+        return `${hours}:${minutes}:${seconds}`;
+    }
+
+    /**
+     * Builds a Date object representing an elapsed duration for use as a Plotly
+     * date-axis value. Plotly renders date-axis ticks/hover labels in the
+     * browser's LOCAL timezone, so a plain epoch-anchored Date (new Date(ms))
+     * would display shifted by the viewer's UTC offset (e.g. "19:00:00" instead
+     * of "00:00:00" for zero elapsed time). Adding back the local timezone
+     * offset cancels that shift, so the displayed HH:MM:SS always matches the
+     * true elapsed time regardless of the viewer's timezone.
+     */
+    function elapsedToPlotDate(elapsedMs) {
+        const tzOffsetMs = new Date(elapsedMs).getTimezoneOffset() * 60000;
+        return new Date(elapsedMs + tzOffsetMs);
+    }
+
+    /**
      * Creates the EDA signal plot with raw, tonic, and phasic components
      * @param {Array} rawData - Raw EDA values
      * @param {number} startTimeUnix - Unix timestamp of start
@@ -833,25 +860,16 @@
         const tonic = butterLowpassFilter(rawData, cutoffFreq, sampleRate);
         const phasic = butterHighpassFilter(rawData, cutoffFreq, sampleRate);
         
-        // Generate timestamps matching EDA.ipynb format (UTC datetime)
-        // This matches: start_time = datetime.utcfromtimestamp(start_time_unix) in EDA.ipynb
-        // startTimeUnix parameter is the Unix timestamp from the CSV file
+        // Store the actual recording start time for internal calculations only — it is
+        // never displayed, since the recording's real calendar date isn't meaningful
+        // to show in a live demo.
         const startTime = new Date(startTimeUnix * 1000);
         startTimeUTC = startTime; // Store Date object for calculations
-        // Note: The global startTimeUnix variable is set in initializeAgent() from the same value
-        
-        // Generate timestamps as Date objects (for Plotly date axis)
-        // Equivalent to: timestamps = [start_time + pd.Timedelta(seconds=i / sample_rate) for i in range(len(data))]
-        // where start_time = datetime.utcfromtimestamp(start_time_unix)
-        const timestamps = rawData.map((_, i) => {
-            // Calculate time using datetime.utcfromtimestamp equivalent
-            // time_unix = start_time_unix + (i / sample_rate)
-            // This matches: datetime.utcfromtimestamp(start_time_unix + i/sample_rate)
-            const timeUnix = startTimeUnix + (i / sampleRate);
-            // Convert to milliseconds and create Date object
-            // Plotly can handle Date objects or millisecond timestamps with type: 'date'
-            return new Date(timeUnix * 1000);
-        });
+
+        // Generate elapsed-time Date objects anchored at the Unix epoch, so the chart
+        // and its tick/hover labels show time elapsed since recording start (HH:MM:SS)
+        // rather than the recording's real calendar date.
+        const timestamps = rawData.map((_, i) => elapsedToPlotDate((i / sampleRate) * 1000));
         
         // Also store as milliseconds for cursor updates
         const timestampsMs = timestamps.map(d => d.getTime());
@@ -861,10 +879,7 @@
         
         // Store timestamps globally for cursor updates (as milliseconds for easy calculation)
         plotTimestamps = timestampsMs;
-        
-        // Format date for title (YYYY-MM-DD)
-        const dateStr = startTime.toISOString().split('T')[0];
-        
+
         // Calculate data range for cursor line
         plotDataMin = Math.min(...rawData, ...tonic, ...phasic);
         plotDataMax = Math.max(...rawData, ...tonic, ...phasic);
@@ -880,7 +895,7 @@
             mode: 'lines',
             name: 'Raw EDA',
             line: { color: 'rgba(0, 0, 0, 0.4)', width: 1 },
-            hovertemplate: '<b>Raw EDA</b><br>Time: %{x|%Y-%m-%d %H:%M:%S}<br>Value: %{y:.4f} µS<extra></extra>',
+            hovertemplate: '<b>Raw EDA</b><br>Time: %{x|%H:%M:%S}<br>Value: %{y:.4f} µS<extra></extra>',
             xcalendar: 'gregorian'
         };
         
@@ -891,7 +906,7 @@
             mode: 'lines',
             name: 'Tonic (Baseline)',
             line: { color: 'rgb(59, 130, 246)', width: 2 },
-            hovertemplate: '<b>Tonic (Baseline)</b><br>Time: %{x|%Y-%m-%d %H:%M:%S}<br>Value: %{y:.4f} µS<extra></extra>',
+            hovertemplate: '<b>Tonic (Baseline)</b><br>Time: %{x|%H:%M:%S}<br>Value: %{y:.4f} µS<extra></extra>',
             xcalendar: 'gregorian'
         };
         
@@ -902,7 +917,7 @@
             mode: 'lines',
             name: 'Phasic (Responses)',
             line: { color: 'rgb(239, 68, 68)', width: 1 },
-            hovertemplate: '<b>Phasic (Responses)</b><br>Time: %{x|%Y-%m-%d %H:%M:%S}<br>Value: %{y:.4f} µS<extra></extra>',
+            hovertemplate: '<b>Phasic (Responses)</b><br>Time: %{x|%H:%M:%S}<br>Value: %{y:.4f} µS<extra></extra>',
             xcalendar: 'gregorian'
         };
         
@@ -918,18 +933,18 @@
                 width: 3,
                 dash: 'dash'
             },
-            hovertemplate: '<b>Simulated Time</b><br>Time: %{x|%Y-%m-%d %H:%M:%S}<extra></extra>',
+            hovertemplate: '<b>Simulated Time</b><br>Time: %{x|%H:%M:%S}<extra></extra>',
             showlegend: true,
             xcalendar: 'gregorian'
         };
         
         const layout = {
             title: {
-                text: `Tonic and Phasic Components of EDA Signal<br>${dateStr}`,
+                text: 'Tonic and Phasic Components of EDA Signal',
                 font: { size: 16 }
             },
             xaxis: {
-                title: 'Time (UTC)',
+                title: 'Elapsed Time (HH:MM:SS)',
                 type: 'date',
                 tickformat: '%H:%M:%S',
                 tickangle: -45,
@@ -1058,9 +1073,8 @@
         try {
             // Clamp index to valid range
             const safeIndex = Math.min(Math.max(0, currentIndex), plotTimestamps.length - 1);
-            // Calculate the timestamp using datetime.utcfromtimestamp equivalent
-            const timeUnix = startTimeUnix + (safeIndex / SAMPLING_RATE);
-            const currentTimestamp = new Date(timeUnix * 1000); // Convert to Date object
+            // Elapsed-time Date object, anchored at the Unix epoch (matches the chart's x-axis)
+            const currentTimestamp = elapsedToPlotDate((safeIndex / SAMPLING_RATE) * 1000);
             
             // Update the cursor line to show current position (moving left to right)
             // The cursor is trace index 3 (0=Raw, 1=Tonic, 2=Phasic, 3=Cursor)
@@ -1512,15 +1526,8 @@
         const currentData = edaData[simulationIndex];
         const currentTimeSeconds = simulationIndex / SAMPLING_RATE;
 
-        // Calculate current UTC time (matching EDA.ipynb format)
-        // Using datetime.utcfromtimestamp equivalent: start_time + pd.Timedelta(seconds=i / sample_rate)
-        let currentTimeDisplay = "0.0 s";
-        if (startTimeUnix !== null && plotTimestamps.length > 0) {
-            // Equivalent to: datetime.utcfromtimestamp(start_time_unix + currentTimeSeconds)
-            currentTimeDisplay = unixToUTCDatetime(startTimeUnix, currentTimeSeconds);
-        } else {
-            currentTimeDisplay = `${currentTimeSeconds.toFixed(1)} s`;
-        }
+        // Show elapsed session time only — no absolute recording date
+        const currentTimeDisplay = formatElapsedTime(currentTimeSeconds);
 
         // Update real-time monitoring display
         simTimeSpan.textContent = currentTimeDisplay;
@@ -1677,13 +1684,9 @@
     function engageChatbot(alertType = 'high', severity = 'mild', zScore = 0) {
         setStatus('alert');
         const triggerTimeSeconds = (simulationIndex - 1) / SAMPLING_RATE;
-        
-        // Format trigger time as UTC (matching EDA.ipynb format using datetime.utcfromtimestamp)
-        let triggerTimeDisplay = `${triggerTimeSeconds.toFixed(1)}s`;
-        if (startTimeUnix !== null && plotTimestamps.length > 0) {
-            // Equivalent to: datetime.utcfromtimestamp(start_time_unix + triggerTimeSeconds)
-            triggerTimeDisplay = unixToUTCDatetime(startTimeUnix, triggerTimeSeconds);
-        }
+
+        // Show the real current time the message is sent, not the simulated/historical recording time
+        const triggerTimeDisplay = unixToUTCDatetime(Date.now() / 1000);
         
         console.log(`ALERT: Chatbot engaged at ${triggerTimeDisplay} - Type: ${alertType}, Severity: ${severity}`);
 
