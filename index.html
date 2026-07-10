@@ -1,0 +1,1814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VitalCue</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.plot.ly/plotly-2.26.0.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f7f7;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: flex;
+            gap: 20px;
+        }
+        .agent-container {
+            flex: 1;
+            min-width: 400px;
+            background: #ffffff;
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+            overflow: hidden;
+            height: 80vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .data-container {
+            flex: 1.5;
+            background: #ffffff;
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .chat-log {
+            flex-grow: 1;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            background-color: #fcfcfc;
+        }
+        .chat-log::-webkit-scrollbar {
+            width: 8px;
+        }
+        .chat-log::-webkit-scrollbar-thumb {
+            background-color: #cbd5e1;
+            border-radius: 4px;
+        }
+        .agent-message {
+            align-self: flex-start;
+            background-color: #3b82f6;
+            color: white;
+            padding: 12px 18px;
+            border-radius: 20px 20px 20px 5px;
+            max-width: 80%;
+            animation: fadeIn 0.3s ease-out;
+        }
+        .user-message {
+            align-self: flex-end;
+            background-color: #e5e7eb;
+            color: #1f2937;
+            padding: 12px 18px;
+            border-radius: 20px 20px 5px 20px;
+            max-width: 80%;
+            animation: fadeIn 0.3s ease-out;
+        }
+        .agent-header {
+            background-color: #1e3a8a;
+            color: white;
+            padding: 15px 20px;
+            font-size: 1.25rem;
+            font-weight: 600;
+        }
+        .status-box {
+            padding: 10px 20px;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .status-indicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background-color: #f59e0b;
+        }
+        .status-monitoring .status-indicator {
+            background-color: #10b981;
+        }
+        .status-alert .status-indicator {
+            background-color: #ef4444;
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Tab styles */
+        .tab-container {
+            border-bottom: 2px solid #e5e7eb;
+            margin-bottom: 20px;
+        }
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 0;
+        }
+        .tab {
+            padding: 12px 24px;
+            cursor: pointer;
+            border: none;
+            background: transparent;
+            color: #6b7280;
+            font-weight: 500;
+            font-size: 14px;
+            border-bottom: 3px solid transparent;
+            transition: all 0.2s;
+        }
+        .tab:hover {
+            color: #3b82f6;
+            background-color: #f3f4f6;
+        }
+        .tab.active {
+            color: #3b82f6;
+            border-bottom-color: #3b82f6;
+            font-weight: 600;
+        }
+        .tab-content {
+            display: none;
+        }
+        .tab-content.active {
+            display: block;
+        }
+
+        /* Fix Plotly modebar rendering issues */
+        .modebar,
+        .modebar-group,
+        div.modebar,
+        .js-plotly-plot .modebar,
+        .plotly .modebar,
+        div.plotly .modebar,
+        div[id*="eda-plot"] .modebar,
+        #eda-plot .modebar {
+            background-color: transparent !important;
+            background: transparent !important;
+            border: none !important;
+            border-radius: 4px !important;
+            box-shadow: none !important;
+            display: flex !important;
+            flex-direction: column !important;
+            align-items: center !important;
+        }
+        .modebar-group {
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            gap: 2px !important;
+        }
+        .modebar-group:first-child {
+            margin-bottom: 4px !important;
+        }
+        /* Reorder buttons: zoom buttons first, then download */
+        .modebar-group:nth-child(1) {
+            order: 1 !important;
+        }
+        .modebar-group:nth-child(2) {
+            order: 2 !important;
+        }
+        /* Ensure download button group is after zoom buttons */
+        .modebar-group[class*="toImage"] {
+            order: 10 !important;
+        }
+        /* Force white background on all modebar elements */
+        .modebar * {
+            background-color: transparent !important;
+        }
+        .modebar-btn {
+            background-color: transparent !important;
+            border: none !important;
+            padding: 4px !important;
+        }
+        .modebar-btn:hover {
+            background-color: rgba(59, 130, 246, 0.15) !important;
+            border-radius: 2px !important;
+        }
+        .modebar-group .modebar-btn:hover {
+            background-color: rgba(59, 130, 246, 0.15) !important;
+        }
+        div[id*="eda-plot"] .modebar .modebar-btn:hover {
+            background-color: rgba(59, 130, 246, 0.15) !important;
+        }
+        .modebar-btn svg,
+        .modebar-btn svg path,
+        .modebar-btn svg circle,
+        .modebar-btn svg line,
+        .modebar-btn svg rect {
+            fill: #1e3a8a !important;
+            stroke: #1e3a8a !important;
+            width: 16px !important;
+            height: 16px !important;
+        }
+        .modebar-btn:hover svg,
+        .modebar-btn:hover svg path,
+        .modebar-btn:hover svg circle,
+        .modebar-btn:hover svg line,
+        .modebar-btn:hover svg rect {
+            fill: #1e40af !important;
+            stroke: #1e40af !important;
+        }
+
+        /* Tooltip styles */
+        .tooltip-wrapper {
+            position: relative;
+            display: inline-block;
+            margin-left: 4px;
+        }
+        .tooltip-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background-color: #6b7280;
+            color: white;
+            font-size: 11px;
+            font-weight: bold;
+            cursor: help;
+            vertical-align: middle;
+        }
+        .tooltip-icon:hover {
+            background-color: #3b82f6;
+        }
+        .tooltip-text {
+            visibility: hidden;
+            width: 300px;
+            background-color: #1f2937;
+            color: #fff;
+            text-align: left;
+            border-radius: 8px;
+            padding: 12px;
+            position: absolute;
+            z-index: 1000;
+            bottom: 125%;
+            left: 50%;
+            margin-left: -150px;
+            opacity: 0;
+            transition: opacity 0.3s;
+            font-size: 12px;
+            line-height: 1.5;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+        .tooltip-text::after {
+            content: "";
+            position: absolute;
+            top: 100%;
+            left: 50%;
+            margin-left: -5px;
+            border-width: 5px;
+            border-style: solid;
+            border-color: #1f2937 transparent transparent transparent;
+        }
+        .tooltip-wrapper:hover .tooltip-text {
+            visibility: visible;
+            opacity: 1;
+        }
+
+        /* Responsive design for smaller screens */
+        @media (max-width: 1024px) {
+            .container {
+                flex-direction: column;
+            }
+            .agent-container {
+                height: 60vh;
+            }
+            .data-container {
+                min-height: 400px;
+            }
+            .tooltip-text {
+                width: 250px;
+                margin-left: -125px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- Chatbot Interface -->
+    <div class="agent-container">
+        <div class="agent-header">
+            VitalCue 💙
+        </div>
+        <div id="status" class="status-box status-monitoring">
+            <span class="status-indicator"></span>
+            <span id="status-text">Monitoring Biometric Data...</span>
+        </div>
+        <div id="chat-log" class="chat-log">
+            <div class="agent-message">
+                Welcome to VitalCue. I'm here to help you understand how your body responds to stress and emotions through your biometric data.
+            </div>
+        </div>
+        <div class="p-4 bg-gray-50 border-t flex gap-2">
+            <input type="text" id="user-input" placeholder="Type your response here..." class="flex-grow p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500" disabled>
+            <button id="send-button" class="px-5 py-3 bg-gray-400 text-white font-semibold rounded-lg hover:bg-gray-500 transition duration-150" disabled>Send</button>
+        </div>
+    </div>
+
+    <!-- Data Simulation and Profile Panel -->
+    <div class="data-container">
+        <h2 class="text-2xl font-bold text-slate-800 mb-4">VitalCue</h2>
+        
+        <!-- Tab Navigation -->
+        <div class="tab-container">
+            <div class="tabs">
+                <button class="tab active" data-tab="profile">Profile</button>
+                <button class="tab" data-tab="escalation">Escalation Protocol</button>
+                <button class="tab" data-tab="signal-analysis">Live Monitoring</button>
+                <button class="tab" data-tab="eda-plot">Signal Analysis</button>
+            </div>
+        </div>
+
+        <!-- Profile Tab Content -->
+        <div id="profile-tab" class="tab-content active">
+        <!-- General and Baseline -->
+        <div class="bg-blue-50 p-4 rounded-lg border border-blue-200 mb-4">
+            <h3 class="font-semibold text-lg text-blue-800 mb-2">General</h3>
+            <div id="profile-info" class="text-sm text-slate-700 space-y-1">
+                <p><strong>Age:</strong> <span id="p-age">--</span> | <strong>Gender:</strong> <span id="p-gender">--</span> | <strong>Hand:</strong> <span id="p-hand">--</span></p>
+                <p><strong>Caffeine:</strong> <span id="p-caffeine" class="font-bold text-green-700">No</span> | <strong>Smoke:</strong> <span id="p-smoke" class="font-bold text-green-700">No</span></p>
+            </div>
+            <div id="baseline-info" class="mt-3 text-sm text-slate-700 space-y-1">
+                <p>Baseline Mean (μ): <span id="b-mean" class="font-semibold">--</span> μS
+                    <span class="tooltip-wrapper">
+                        <span class="tooltip-icon">?</span>
+                        <span class="tooltip-text">
+                            <strong>Baseline Mean Calculation:</strong><br><br>
+                            1. A 60-second rolling mean is calculated for all EDA values (smooths out short-term fluctuations)<br><br>
+                            2. The first 10 minutes of these rolling means are used to establish the baseline<br><br>
+                            3. The mean of these baseline rolling means gives the Baseline Mean (μ)<br><br>
+                            This represents your normal, resting physiological arousal level.
+                        </span>
+                    </span>
+                </p>
+                <p>Alert Threshold (+2SD): <span id="b-threshold" class="font-semibold text-red-600">--</span> μS
+                    <span class="tooltip-wrapper">
+                        <span class="tooltip-icon">?</span>
+                        <span class="tooltip-text">
+                            <strong>Alert Threshold Calculation:</strong><br><br>
+                            1. The standard deviation (SD) is calculated from the baseline rolling means<br><br>
+                            2. Threshold = Baseline Mean + (2 × Standard Deviation)<br><br>
+                            3. When your 60-second rolling mean exceeds this threshold for 30 seconds, an alert is triggered<br><br>
+                            This represents 2 standard deviations above your normal baseline, indicating significantly elevated arousal.
+                        </span>
+                    </span>
+                </p>
+            </div>
+        </div>
+        
+        <!-- Mental Health Profile -->
+        <div class="bg-purple-50 p-4 rounded-lg border border-purple-200">
+            <h3 class="font-semibold text-lg text-purple-800 mb-2">Mental Health</h3>
+            <div id="health-profile" class="text-sm text-slate-700 space-y-1">
+                <p><strong>Session Duration:</strong> <span id="session-time" class="font-semibold">0</span> minutes</p>
+                <p><strong>Stress Episodes Detected:</strong> <span id="stress-episodes" class="font-semibold">0</span></p>
+                <p><strong>Calming Interventions Used:</strong> <span id="interventions-used" class="font-semibold">0</span></p>
+                <p><strong>Average Arousal Level:</strong> <span id="avg-arousal" class="font-semibold">--</span>
+                    <span class="tooltip-wrapper">
+                        <span class="tooltip-icon">?</span>
+                        <span class="tooltip-text">
+                            <strong>Average Arousal Level:</strong><br><br>
+                            This is the mean of all 60-second rolling mean EDA values collected during your session.<br><br>
+                            <strong>Calculation:</strong> Sum of all arousal values ÷ Number of values<br><br>
+                            This metric provides an overall view of your physiological arousal throughout the entire monitoring session. Higher values indicate generally elevated arousal levels, while lower values suggest more relaxed states.
+                        </span>
+                    </span>
+                </p>
+                <p><strong>Emotional Stability Score:</strong> <span id="stability-score" class="font-semibold">--</span>
+                    <span class="tooltip-wrapper">
+                        <span class="tooltip-icon">?</span>
+                        <span class="tooltip-text">
+                            <strong>Emotional Stability Score:</strong><br><br>
+                            This score measures the consistency (stability) of your physiological arousal patterns, calculated as the inverse of variability.<br><br>
+                            <strong>Calculation:</strong><br>
+                            1. Coefficient of Variation (CV) = Standard Deviation ÷ Mean (from last 20 measurements)<br>
+                            2. Stability Score = 100 × (1 - CV), scaled to 0-100%<br><br>
+                            <strong>Interpretation:</strong><br>
+                            • Higher scores (80-100%) = More stable, consistent patterns<br>
+                            • Lower scores (0-50%) = More variable, less stable patterns<br><br>
+                            This metric helps identify how consistently your body responds to stimuli - lower variability indicates better emotional regulation.
+                        </span>
+                    </span>
+                </p>
+            </div>
+        </div>
+        </div> <!-- End Profile Tab -->
+
+        <!-- Escalation Protocols Tab Content -->
+        <div id="escalation-tab" class="tab-content">
+        
+        <!-- Trusted Contacts -->
+        <div class="bg-green-50 p-4 rounded-lg border border-green-200">
+            <h3 class="font-semibold text-lg text-green-800 mb-2">Escalation Protocol</h3>
+            <div id="contacts-info" class="text-sm text-slate-700 space-y-2">
+                <p><strong>Trusted Contacts:</strong></p>
+                <div id="trusted-contacts-list" class="space-y-1">
+                    <p class="text-xs italic text-slate-500">Configure trusted contacts for emergency escalation</p>
+                </div>
+                <button id="add-contact-btn" class="mt-2 px-3 py-1 bg-green-600 text-white text-xs rounded hover:bg-green-700">+ Add Contact</button>
+            </div>
+        </div>
+        
+        </div> <!-- End Escalation Protocols Tab -->
+
+        <!-- Live Monitoring Tab Content -->
+        <div id="signal-analysis-tab" class="tab-content">
+            <!-- Real-Time Monitoring -->
+            <div class="bg-blue-50 p-4 rounded-lg border border-blue-200 mb-4">
+                <h3 class="font-semibold text-lg text-blue-800 mb-2">Live Arousal Monitoring (Simulation)</h3>
+                <p class="text-sm text-slate-700">Simulated Time: <span id="sim-time" class="font-semibold">0.0</span> s</p>
+                <p class="text-sm text-slate-700">Current 60s EDA Mean: <span id="current-eda" class="font-bold text-slate-900">--</span> μS</p>
+                <p class="text-sm text-slate-700">Sustained High Arousal Count: <span id="sustained-count" class="font-bold text-slate-900">0 / 120 Samples</span>
+                    <span class="tooltip-wrapper">
+                        <span class="tooltip-icon">?</span>
+                        <span class="tooltip-text">
+                            <strong>Sustained High Arousal Count:</strong><br><br>
+                            This counter tracks how many consecutive samples your 60-second rolling mean EDA has been above the alert threshold (+2SD).<br><br>
+                            <strong>How it works:</strong><br>
+                            • Each sample represents 0.25 seconds (at 4Hz sampling rate)<br>
+                            • The count increments when arousal exceeds threshold<br>
+                            • The count resets to 0 when arousal drops below threshold<br><br>
+                            <strong>Alert Trigger:</strong><br>
+                            • When the count reaches 120 samples (30 seconds), an alert is triggered<br>
+                            • This prevents false alarms from brief spikes<br>
+                            • Only sustained elevated arousal for 30+ seconds triggers intervention<br><br>
+                            Format: Current Count / Required Samples (120 = 30 seconds)
+                        </span>
+                    </span>
+                </p>
+                <div id="threshold-status" class="mt-3 p-2 rounded-lg text-center font-bold text-sm bg-green-100 text-green-700">
+                    Arousal is within Normal Range.
+                </div>
+            </div>
+        </div> <!-- End Live Monitoring Tab -->
+
+        <!-- EDA Signal Analysis Tab Content -->
+        <div id="eda-plot-tab" class="tab-content">
+            <div class="bg-white p-4 rounded-lg border border-slate-200">
+                <h3 class="font-semibold text-lg text-slate-800 mb-3">EDA Signal Analysis: Tonic & Phasic Components</h3>
+                <p class="text-sm text-slate-600 mb-3">This visualization shows the raw EDA signal along with its separated tonic (baseline) and phasic (response) components using Butterworth filtering.</p>
+                <div id="eda-plot" style="width: 100%; height: 500px;"></div>
+            </div>
+        </div> <!-- End EDA Signal Analysis Tab -->
+        
+    </div>
+</div>
+
+<script>
+    // --- Global Variables and Constants ---
+    // Changed file references to include './' to resolve URL parsing issues in some environments.
+    const EDA_FILE = "./EDA/subject_eda.csv";
+    const README_FILE = "./readme/subject_readme.txt";
+
+    // Constants for Detection Logic (as explained in previous steps)
+    const SAMPLING_RATE = 4.0; // Hz
+    const BASELINE_MINUTES = 10;
+    const ALERT_SD_MULTIPLIER = 2; // 2 Standard Deviations
+    const SUSTAINED_ALERT_SECONDS = 30;
+
+    const BASELINE_SAMPLES = BASELINE_MINUTES * 60 * SAMPLING_RATE;
+    const ALERT_WINDOW_SAMPLES = SUSTAINED_ALERT_SECONDS * SAMPLING_RATE;
+    const LOW_AROUSAL_THRESHOLD = -1.5; // Standard deviations below baseline
+    const FLUCTUATION_WINDOW = 60; // Samples to analyze for fluctuation (15 seconds at 4Hz)
+    const FLUCTUATION_COEFFICIENT_THRESHOLD = 0.15; // Coefficient of variation threshold for high fluctuation
+
+    // State Variables
+    let edaData = [];
+    let profile = {};
+    let baseline = { mean: 0, std: 0, threshold: 0 };
+    let simulationIndex = 0;
+    let sustainedArousalCount = 0;
+    let sustainedLowArousalCount = 0;
+    let fluctuationCount = 0;
+    let recentValues = []; // For fluctuation detection
+    let isAlertTriggered = false;
+    let isLowArousalAlertTriggered = false;
+    let isFluctuationAlertTriggered = false;
+    let simulationInterval = null;
+    let isAwaitingUserResponse = false;
+    let conversationState = 0; // 0: Monitoring, 1: Awaiting Stress Confirmation, 2: Awaiting Denial Context, 3: Providing Support, 4: Low Arousal Alert, 5: Fluctuation Alert
+    
+    // VitalCue Features
+    let healthProfile = {
+        sessionStartTime: null,
+        stressEpisodes: 0,
+        interventionsUsed: 0,
+        arousalValues: [],
+        stabilityScores: [],
+        episodes: [] // Track all stress episodes with timestamps
+    };
+    
+    let trustedContacts = []; // Array of {name: string, phone: string, email: string}
+    let severityLevels = {
+        mild: { threshold: 2.0, color: 'yellow' },
+        moderate: { threshold: 2.5, color: 'orange' },
+        severe: { threshold: 3.0, color: 'red' },
+        critical: { threshold: 4.0, color: 'darkred' }
+    };
+    let currentSeverity = 'mild';
+    
+    // Plot data for cursor updates
+    let plotTimestamps = []; // Store timestamps for cursor positioning
+    let plotDataMin = 0;
+    let plotDataMax = 1;
+    let lastCursorUpdate = 0; // Track last cursor update for throttling
+    let startTimeUTC = null; // Store the UTC start time Date object
+    let startTimeUnix = null; // Store the original Unix timestamp (matching EDA.ipynb)
+
+    // DOM Elements
+    const chatLog = document.getElementById('chat-log');
+    const userInput = document.getElementById('user-input');
+    const sendButton = document.getElementById('send-button');
+    const statusDiv = document.getElementById('status');
+    const statusText = document.getElementById('status-text');
+    const currentEdaSpan = document.getElementById('current-eda');
+    const sustainedCountSpan = document.getElementById('sustained-count');
+    const simTimeSpan = document.getElementById('sim-time');
+    const thresholdStatusDiv = document.getElementById('threshold-status');
+    const addContactBtn = document.getElementById('add-contact-btn');
+    
+    // Health Profile DOM Elements
+    const sessionTimeSpan = document.getElementById('session-time');
+    const stressEpisodesSpan = document.getElementById('stress-episodes');
+    const interventionsUsedSpan = document.getElementById('interventions-used');
+    const avgArousalSpan = document.getElementById('avg-arousal');
+    const stabilityScoreSpan = document.getElementById('stability-score');
+
+    // --- Utility Functions ---
+
+    /**
+     * Provides guidance for breathing or grounding exercises.
+     * @param {string} technique - Name of the technique to guide
+     * @param {string} instructions - Step-by-step instructions
+     */
+    function speakGuidance(technique, instructions) {
+        // Add visual indicator
+        appendMessage(`**${technique} Guidance**\n\n${instructions}`, 'agent');
+    }
+
+    /**
+     * Calculate severity level based on Z-score
+     * @param {number} zScore - Z-score of current arousal
+     * @returns {string} Severity level
+     */
+    function calculateSeverity(zScore) {
+        if (zScore >= severityLevels.critical.threshold) return 'critical';
+        if (zScore >= severityLevels.severe.threshold) return 'severe';
+        if (zScore >= severityLevels.moderate.threshold) return 'moderate';
+        if (zScore >= severityLevels.mild.threshold) return 'mild';
+        return 'normal';
+    }
+
+    /**
+     * Update health profile with current session data
+     */
+    function updateHealthProfile() {
+        if (!healthProfile.sessionStartTime) {
+            healthProfile.sessionStartTime = Date.now();
+        }
+        
+        // Update session time
+        const sessionMinutes = Math.floor((Date.now() - healthProfile.sessionStartTime) / 60000);
+        sessionTimeSpan.textContent = sessionMinutes;
+        
+        // Update stress episodes
+        stressEpisodesSpan.textContent = healthProfile.stressEpisodes;
+        
+        // Update interventions
+        interventionsUsedSpan.textContent = healthProfile.interventionsUsed;
+        
+        // Calculate average arousal
+        if (healthProfile.arousalValues.length > 0) {
+            const avg = healthProfile.arousalValues.reduce((a, b) => a + b, 0) / healthProfile.arousalValues.length;
+            avgArousalSpan.textContent = avg.toFixed(4) + ' μS';
+        }
+        
+        // Calculate stability score (inverse of coefficient of variation)
+        if (healthProfile.stabilityScores.length > 0) {
+            const recent = healthProfile.stabilityScores.slice(-20); // Last 20 scores
+            const mean = recent.reduce((a, b) => a + b, 0) / recent.length;
+            const variance = recent.reduce((sum, val) => sum + Math.pow(val - mean, 2), 0) / recent.length;
+            const stdDev = Math.sqrt(variance);
+            const cv = mean > 0 ? stdDev / mean : 0;
+            const stability = Math.max(0, Math.min(100, 100 * (1 - cv))); // Scale to 0-100
+            stabilityScoreSpan.textContent = stability.toFixed(1) + '%';
+        }
+    }
+
+    /**
+     * Add trusted contact
+     */
+    function addTrustedContact() {
+        const name = prompt("Enter contact name:");
+        if (!name) return;
+        
+        const phone = prompt("Enter phone number:");
+        const email = prompt("Enter email (optional):");
+        
+        const contact = { name, phone, email: email || '' };
+        trustedContacts.push(contact);
+        updateContactsDisplay();
+        
+        // Store in localStorage
+        localStorage.setItem('vitalcue_contacts', JSON.stringify(trustedContacts));
+    }
+
+    /**
+     * Update trusted contacts display
+     */
+    function updateContactsDisplay() {
+        const contactsList = document.getElementById('trusted-contacts-list');
+        if (trustedContacts.length === 0) {
+            contactsList.innerHTML = '<p class="text-xs italic text-gray-500">Configure trusted contacts for emergency escalation</p>';
+            return;
+        }
+        
+        contactsList.innerHTML = trustedContacts.map((contact, idx) => 
+            `<div class="flex items-center justify-between p-2 bg-white rounded border">
+                <div>
+                    <strong>${contact.name}</strong><br>
+                    <span class="text-xs">${contact.phone}</span>
+                    ${contact.email ? `<br><span class="text-xs">${contact.email}</span>` : ''}
+                </div>
+                <button onclick="removeContact(${idx})" class="text-red-600 text-xs hover:text-red-800">Remove</button>
+            </div>`
+        ).join('');
+    }
+
+    /**
+     * Remove trusted contact
+     */
+    window.removeContact = function(idx) {
+        trustedContacts.splice(idx, 1);
+        updateContactsDisplay();
+        localStorage.setItem('vitalcue_contacts', JSON.stringify(trustedContacts));
+    };
+
+    /**
+     * Escalate to trusted contacts based on severity
+     * @param {string} severity - Severity level
+     * @param {object} healthData - Current health data to include
+     */
+    function escalateToContacts(severity, healthData) {
+        if (trustedContacts.length === 0) {
+            appendMessage("⚠️ **Escalation Notice**: No trusted contacts configured. Please add trusted contacts in the dashboard for emergency protocols.", 'agent');
+            return;
+        }
+
+        const severityMessages = {
+            moderate: "Moderate distress detected",
+            severe: "Severe distress detected - immediate attention recommended",
+            critical: "CRITICAL: Immediate professional intervention may be needed"
+        };
+
+        const message = `${severityMessages[severity] || "Distress detected"}\n\nCurrent EDA: ${healthData.eda.toFixed(4)} μS\nTime: ${new Date().toLocaleTimeString()}\nSession Duration: ${healthData.sessionMinutes} min`;
+
+        trustedContacts.forEach(contact => {
+            // In a real system, this would send SMS/email
+            console.log(`Escalating to ${contact.name} (${contact.phone}): ${message}`);
+            
+            // For demo: show in chat
+            appendMessage(`📞 **Escalation Alert Sent** to ${contact.name} at ${contact.phone}:\n${message}`, 'agent');
+        });
+
+        if (severity === 'critical') {
+            // Emergency protocol
+            appendMessage(`🚨 **EMERGENCY PROTOCOL ACTIVATED**: Critical distress levels detected. Contacting emergency services is recommended if you are in immediate danger. Your trusted contacts have been notified with live health data.`, 'agent');
+        }
+    }
+
+    /**
+     * Load trusted contacts from localStorage
+     */
+    function loadTrustedContacts() {
+        const stored = localStorage.getItem('vitalcue_contacts');
+        if (stored) {
+            trustedContacts = JSON.parse(stored);
+            updateContactsDisplay();
+        }
+    }
+
+    /**
+     * Butterworth lowpass filter implementation
+     * @param {Array} data - Input signal data
+     * @param {number} cutoff - Cutoff frequency in Hz
+     * @param {number} fs - Sampling rate in Hz
+     * @param {number} order - Filter order (default 4)
+     * @returns {Array} Filtered data
+     */
+    function butterLowpassFilter(data, cutoff, fs, order = 4) {
+        const nyquist = 0.5 * fs;
+        const normalCutoff = Math.min(cutoff / nyquist, 0.99);
+        
+        // Pre-warp for bilinear transform
+        const wc = 2 * Math.PI * cutoff;
+        const T = 1 / fs;
+        const warped = 2 / T * Math.tan(wc * T / 2);
+        
+        // Calculate filter coefficients for 4th order Butterworth
+        // Using standard bilinear transform
+        const alpha = Math.sin(wc * T / 2) / Math.cos(wc * T / 2);
+        
+        // Coefficients for 4th order Butterworth (cascaded 2nd order sections)
+        // First section
+        const b01 = alpha * alpha / (1 + Math.sqrt(2) * alpha + alpha * alpha);
+        const b11 = 2 * b01;
+        const b21 = b01;
+        const a11 = 2 * (alpha * alpha - 1) / (1 + Math.sqrt(2) * alpha + alpha * alpha);
+        const a21 = (1 - Math.sqrt(2) * alpha + alpha * alpha) / (1 + Math.sqrt(2) * alpha + alpha * alpha);
+        
+        // Second section (same coefficients for Butterworth)
+        const b02 = b01;
+        const b12 = b11;
+        const b22 = b21;
+        const a12 = a11;
+        const a22 = a21;
+        
+        // Forward filter pass
+        let filtered = new Array(data.length);
+        let x1_1 = 0, x2_1 = 0, y1_1 = 0, y2_1 = 0; // First section state
+        let x1_2 = 0, x2_2 = 0, y1_2 = 0, y2_2 = 0; // Second section state
+        
+        for (let i = 0; i < data.length; i++) {
+            // First section
+            const x = data[i];
+            const y1 = b01 * x + b11 * x1_1 + b21 * x2_1 - a11 * y1_1 - a21 * y2_1;
+            x2_1 = x1_1; x1_1 = x;
+            y2_1 = y1_1; y1_1 = y1;
+            
+            // Second section
+            const y2 = b02 * y1 + b12 * x1_2 + b22 * x2_2 - a12 * y1_2 - a22 * y2_2;
+            x2_2 = x1_2; x1_2 = y1;
+            y2_2 = y1_2; y1_2 = y2;
+            
+            filtered[i] = y2;
+        }
+        
+        // Reverse filter pass (for zero-phase)
+        let reversed = filtered.slice().reverse();
+        x1_1 = 0; x2_1 = 0; y1_1 = 0; y2_1 = 0;
+        x1_2 = 0; x2_2 = 0; y1_2 = 0; y2_2 = 0;
+        
+        for (let i = 0; i < reversed.length; i++) {
+            const x = reversed[i];
+            const y1 = b01 * x + b11 * x1_1 + b21 * x2_1 - a11 * y1_1 - a21 * y2_1;
+            x2_1 = x1_1; x1_1 = x;
+            y2_1 = y1_1; y1_1 = y1;
+            
+            const y2 = b02 * y1 + b12 * x1_2 + b22 * x2_2 - a12 * y1_2 - a22 * y2_2;
+            x2_2 = x1_2; x1_2 = y1;
+            y2_2 = y1_2; y1_2 = y2;
+            
+            reversed[i] = y2;
+        }
+        
+        return reversed.reverse();
+    }
+
+    /**
+     * Butterworth highpass filter implementation
+     * @param {Array} data - Input signal data
+     * @param {number} cutoff - Cutoff frequency in Hz
+     * @param {number} fs - Sampling rate in Hz
+     * @param {number} order - Filter order (default 4)
+     * @returns {Array} Filtered data
+     */
+    function butterHighpassFilter(data, cutoff, fs, order = 4) {
+        // Highpass is implemented as: original - lowpass(original)
+        const lowpass = butterLowpassFilter(data, cutoff, fs, order);
+        return data.map((val, i) => val - lowpass[i]);
+    }
+
+    /**
+     * Converts Unix timestamp to UTC datetime string (matching Python datetime.utcfromtimestamp())
+     * @param {number} unixTimestamp - Unix timestamp in seconds
+     * @param {number} offsetSeconds - Optional offset in seconds to add
+     * @returns {string} Formatted UTC datetime string (YYYY-MM-DD HH:MM:SS)
+     */
+    function unixToUTCDatetime(unixTimestamp, offsetSeconds = 0) {
+        // datetime.utcfromtimestamp() creates a UTC datetime object
+        // Convert to milliseconds and create Date object (JavaScript Date interprets as UTC)
+        const totalSeconds = unixTimestamp + offsetSeconds;
+        const date = new Date(totalSeconds * 1000);
+        
+        // Extract UTC components (matching Python's datetime.utcfromtimestamp output)
+        const year = date.getUTCFullYear();
+        const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+        const day = String(date.getUTCDate()).padStart(2, '0');
+        const hours = String(date.getUTCHours()).padStart(2, '0');
+        const minutes = String(date.getUTCMinutes()).padStart(2, '0');
+        const seconds = String(date.getUTCSeconds()).padStart(2, '0');
+        
+        // Format: YYYY-MM-DD HH:MM:SS (without milliseconds)
+        return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+    }
+
+    /**
+     * Creates the EDA signal plot with raw, tonic, and phasic components
+     * @param {Array} rawData - Raw EDA values
+     * @param {number} startTimeUnix - Unix timestamp of start
+     * @param {number} sampleRate - Sampling rate in Hz
+     */
+    function createEDAPlot(rawData, startTimeUnix, sampleRate) {
+        const cutoffFreq = 0.05; // Hz (defines separation speed)
+        
+        // Separate tonic and phasic components
+        const tonic = butterLowpassFilter(rawData, cutoffFreq, sampleRate);
+        const phasic = butterHighpassFilter(rawData, cutoffFreq, sampleRate);
+        
+        // Generate timestamps matching EDA.ipynb format (UTC datetime)
+        // This matches: start_time = datetime.utcfromtimestamp(start_time_unix) in EDA.ipynb
+        // startTimeUnix parameter is the Unix timestamp from the CSV file
+        const startTime = new Date(startTimeUnix * 1000);
+        startTimeUTC = startTime; // Store Date object for calculations
+        // Note: The global startTimeUnix variable is set in initializeAgent() from the same value
+        
+        // Generate timestamps as Date objects (for Plotly date axis)
+        // Equivalent to: timestamps = [start_time + pd.Timedelta(seconds=i / sample_rate) for i in range(len(data))]
+        // where start_time = datetime.utcfromtimestamp(start_time_unix)
+        const timestamps = rawData.map((_, i) => {
+            // Calculate time using datetime.utcfromtimestamp equivalent
+            // time_unix = start_time_unix + (i / sample_rate)
+            // This matches: datetime.utcfromtimestamp(start_time_unix + i/sample_rate)
+            const timeUnix = startTimeUnix + (i / sampleRate);
+            // Convert to milliseconds and create Date object
+            // Plotly can handle Date objects or millisecond timestamps with type: 'date'
+            return new Date(timeUnix * 1000);
+        });
+        
+        // Also store as milliseconds for cursor updates
+        const timestampsMs = timestamps.map(d => d.getTime());
+        
+        // Verify first timestamp matches expected format
+        console.log('First timestamp:', timestamps[0], '=', timestamps[0].toISOString());
+        
+        // Store timestamps globally for cursor updates (as milliseconds for easy calculation)
+        plotTimestamps = timestampsMs;
+        
+        // Format date for title (YYYY-MM-DD)
+        const dateStr = startTime.toISOString().split('T')[0];
+        
+        // Calculate data range for cursor line
+        plotDataMin = Math.min(...rawData, ...tonic, ...phasic);
+        plotDataMax = Math.max(...rawData, ...tonic, ...phasic);
+        const dataRange = plotDataMax - plotDataMin;
+        plotDataMin -= dataRange * 0.05; // Add padding
+        plotDataMax += dataRange * 0.05;
+        
+        // Create Plotly traces
+        const traceRaw = {
+            x: timestamps,
+            y: rawData,
+            type: 'scatter',
+            mode: 'lines',
+            name: 'Raw EDA',
+            line: { color: 'rgba(0, 0, 0, 0.4)', width: 1 },
+            hovertemplate: '<b>Raw EDA</b><br>Time: %{x|%Y-%m-%d %H:%M:%S}<br>Value: %{y:.4f} µS<extra></extra>',
+            xcalendar: 'gregorian'
+        };
+        
+        const traceTonic = {
+            x: timestamps,
+            y: tonic,
+            type: 'scatter',
+            mode: 'lines',
+            name: 'Tonic (Baseline)',
+            line: { color: 'rgb(59, 130, 246)', width: 2 },
+            hovertemplate: '<b>Tonic (Baseline)</b><br>Time: %{x|%Y-%m-%d %H:%M:%S}<br>Value: %{y:.4f} µS<extra></extra>',
+            xcalendar: 'gregorian'
+        };
+        
+        const tracePhasic = {
+            x: timestamps,
+            y: phasic,
+            type: 'scatter',
+            mode: 'lines',
+            name: 'Phasic (Responses)',
+            line: { color: 'rgb(239, 68, 68)', width: 1 },
+            hovertemplate: '<b>Phasic (Responses)</b><br>Time: %{x|%Y-%m-%d %H:%M:%S}<br>Value: %{y:.4f} µS<extra></extra>',
+            xcalendar: 'gregorian'
+        };
+        
+        // Cursor line (vertical line showing current simulation position)
+        const traceCursor = {
+            x: [timestamps[0], timestamps[0]], // Use Date objects for consistency
+            y: [plotDataMin, plotDataMax],
+            type: 'scatter',
+            mode: 'lines',
+            name: 'Current Time',
+            line: { 
+                color: 'rgb(34, 197, 94)', 
+                width: 3,
+                dash: 'dash'
+            },
+            hovertemplate: '<b>Simulated Time</b><br>Time: %{x|%Y-%m-%d %H:%M:%S}<extra></extra>',
+            showlegend: true,
+            xcalendar: 'gregorian'
+        };
+        
+        const layout = {
+            title: {
+                text: `Tonic and Phasic Components of EDA Signal<br>${dateStr}`,
+                font: { size: 16 }
+            },
+            xaxis: {
+                title: 'Time (UTC)',
+                type: 'date',
+                tickformat: '%H:%M:%S',
+                tickangle: -45,
+                tickmode: 'linear',
+                dtick: 600000, // 10 minute intervals (in milliseconds) - shows more timestamps
+                rangeslider: { visible: false },
+                showgrid: true,
+                zeroline: false
+            },
+            yaxis: {
+                title: 'EDA (µS)'
+            },
+            legend: {
+                x: 0,
+                y: 1,
+                traceorder: 'normal',
+                font: { size: 12 }
+            },
+            margin: { l: 60, r: 20, t: 60, b: 140 }, // Increased bottom margin to show full rotated timestamps
+            hovermode: 'x unified',
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            dragmode: false
+        };
+        
+        const config = {
+            responsive: true,
+            displayModeBar: true,
+            modeBarButtonsToRemove: ['pan2d', 'lasso2d', 'select2d', 'autoScale2d', 'resetScale2d', 'boxSelect', 'boxZoom2d', 'zoom2d'],
+            displaylogo: false,
+            toImageButtonOptions: {
+                format: 'png',
+                filename: 'eda-signal',
+                height: 500,
+                width: 1200,
+                scale: 1
+            },
+            doubleClick: 'reset',
+            doubleClickDelay: 300
+        };
+        
+        Plotly.newPlot('eda-plot', [traceRaw, traceTonic, tracePhasic, traceCursor], layout, config);
+        
+        // Force light blue background on modebar after plot creation and reorder buttons
+        setTimeout(() => {
+            const modebar = document.querySelector('#eda-plot .modebar');
+            if (modebar) {
+                modebar.style.backgroundColor = 'transparent';
+                modebar.style.background = 'transparent';
+                modebar.style.border = 'none';
+                modebar.style.flexDirection = 'column';
+                modebar.style.alignItems = 'center';
+                
+                // Find all button groups
+                const allGroups = Array.from(modebar.querySelectorAll('.modebar-group'));
+                
+                // Find zoom and download buttons by their titles or class names
+                let zoomInGroup = null;
+                let zoomOutGroup = null;
+                let downloadGroup = null;
+                
+                allGroups.forEach(group => {
+                    const buttons = group.querySelectorAll('a, button');
+                    buttons.forEach(btn => {
+                        const title = btn.getAttribute('title') || btn.getAttribute('data-title') || '';
+                        const className = btn.className || '';
+                        
+                        if (title.toLowerCase().includes('zoom in') || className.includes('zoomIn')) {
+                            zoomInGroup = group;
+                        } else if (title.toLowerCase().includes('zoom out') || className.includes('zoomOut')) {
+                            zoomOutGroup = group;
+                        } else if (title.toLowerCase().includes('download') || title.toLowerCase().includes('plot') || className.includes('toImage')) {
+                            downloadGroup = group;
+                        }
+                    });
+                });
+                
+                // Reorder: remove all, then add zoom buttons first, then download
+                allGroups.forEach(g => g.remove());
+                
+                // Add zoom in button group
+                if (zoomInGroup) {
+                    modebar.appendChild(zoomInGroup);
+                }
+                // Add zoom out button group (or combine if they're in the same group)
+                if (zoomOutGroup && zoomOutGroup !== zoomInGroup) {
+                    modebar.appendChild(zoomOutGroup);
+                }
+                
+                // Add download button group after zoom buttons
+                if (downloadGroup) {
+                    modebar.appendChild(downloadGroup);
+                }
+                
+                // Add any remaining groups
+                allGroups.forEach(g => {
+                    if (g !== zoomInGroup && g !== zoomOutGroup && g !== downloadGroup) {
+                        modebar.appendChild(g);
+                    }
+                });
+            }
+        }, 200);
+    }
+
+    /**
+     * Updates the cursor position on the EDA plot to show current simulation time
+     * @param {number} currentIndex - Current simulation index
+     */
+    function updatePlotCursor(currentIndex) {
+        if (plotTimestamps.length === 0 || typeof Plotly === 'undefined' || startTimeUnix === null) {
+            return;
+        }
+        
+        // Check if plot element exists and is visible
+        const plotElement = document.getElementById('eda-plot');
+        if (!plotElement) {
+            return;
+        }
+        
+        // Only update if we're in the EDA plot tab (plot might not be rendered if tab is hidden)
+        const edaPlotTab = document.getElementById('eda-plot-tab');
+        if (edaPlotTab && !edaPlotTab.classList.contains('active')) {
+            return;
+        }
+        
+        try {
+            // Clamp index to valid range
+            const safeIndex = Math.min(Math.max(0, currentIndex), plotTimestamps.length - 1);
+            // Calculate the timestamp using datetime.utcfromtimestamp equivalent
+            const timeUnix = startTimeUnix + (safeIndex / SAMPLING_RATE);
+            const currentTimestamp = new Date(timeUnix * 1000); // Convert to Date object
+            
+            // Update the cursor line to show current position (moving left to right)
+            // The cursor is trace index 3 (0=Raw, 1=Tonic, 2=Phasic, 3=Cursor)
+            // Using Plotly.restyle with Date objects for proper date axis handling
+            Plotly.restyle(
+                'eda-plot',
+                {
+                    x: [[currentTimestamp, currentTimestamp]],
+                    y: [[plotDataMin, plotDataMax]]
+                },
+                [3] // Array of trace indices to update - cursor is at index 3
+            );
+        } catch (error) {
+            // Log error for debugging (only log once to avoid spam)
+            if (!window.cursorErrorLogged) {
+                console.log('Cursor update error:', error, 'Index:', currentIndex);
+                window.cursorErrorLogged = true;
+            }
+        }
+    }
+
+    /**
+     * Appends a message to the chat log, scrolling to the latest message.
+     * @param {string} text - The message content.
+     * @param {string} type - 'agent' or 'user'.
+     */
+    function appendMessage(text, type) {
+        const messageDiv = document.createElement('div');
+        messageDiv.className = type === 'agent' ? 'agent-message' : 'user-message';
+        messageDiv.innerHTML = text.replace(/\n/g, '<br>'); // Handle newlines
+        chatLog.appendChild(messageDiv);
+        chatLog.scrollTop = chatLog.scrollHeight;
+    }
+
+    /**
+     * Parses the simple key-value structure of the subject readme file.
+     * @param {string} content - The file content.
+     * @returns {object} - Extracted profile data.
+     */
+    function parseReadme(content) {
+        const data = {};
+        const lines = content.split('\n');
+        lines.forEach(line => {
+            line = line.trim();
+            if (!line || line.startsWith('###')) return; // Skip empty lines and section headers
+            
+            // Handle both formats: "Key: Value" and "Question? Answer"
+            let key, value;
+            if (line.includes(':')) {
+                const parts = line.split(':');
+                if (parts.length > 1) {
+                    key = parts[0].trim().replace(/ /g, '_').toLowerCase();
+                    value = parts.slice(1).join(':').trim(); // Handle colons in value
+                }
+            } else if (line.includes('?')) {
+                const parts = line.split('?');
+                if (parts.length > 1) {
+                    key = parts[0].trim().replace(/ /g, '_').toLowerCase();
+                    value = parts[1].trim();
+                }
+            }
+            
+            if (key && value) {
+                data[key] = value;
+            }
+        });
+        return data;
+    }
+
+    /**
+     * Handles user interaction in the chatbot.
+     */
+    function handleUserInput() {
+        if (isAwaitingUserResponse && userInput.value.trim() !== "") {
+            const userResponse = userInput.value.trim();
+            appendMessage(userResponse, 'user');
+            userInput.value = '';
+            
+            // Disable input while the agent "thinks"
+            setUserInputState(false);
+            
+            // Process the user's response based on the conversation state
+            setTimeout(() => {
+                processAgentResponse(userResponse.toLowerCase());
+            }, 1000); // Simulate thinking time
+        }
+    }
+
+    /**
+     * Sets the state of the user input field and button.
+     * @param {boolean} enabled - True to enable, false to disable.
+     */
+    function setUserInputState(enabled) {
+        isAwaitingUserResponse = enabled;
+        userInput.disabled = !enabled;
+        sendButton.disabled = !enabled;
+        if (enabled) {
+            sendButton.classList.remove('bg-gray-400', 'hover:bg-gray-500');
+            sendButton.classList.add('bg-blue-600', 'hover:bg-blue-700');
+            userInput.focus();
+        } else {
+            sendButton.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+            sendButton.classList.add('bg-gray-400', 'hover:bg-gray-500');
+        }
+    }
+
+    /**
+     * Determines the agent's next response based on the current state and user input.
+     * @param {string} userResponse - The user's input.
+     */
+    function processAgentResponse(userResponse) {
+        let agentMessage = "";
+        let newState = conversationState;
+        
+        const noCaffeine = profile.did_you_drink_coffee_today === 'NO' && profile.did_you_drink_coffee_within_the_last_hour === 'NO';
+
+        if (conversationState === 1) { // Awaiting Stress Confirmation (High Arousal)
+            if (userResponse.includes('yes') || userResponse.includes('stressed') || userResponse.includes('anxious')) {
+                // User Confirms Distress
+                newState = 3; // Provide Support
+                const context = noCaffeine ? "Since you haven't had any recent caffeine or stimulants, this stress seems purely internal." : "Let's focus on regulating your body's response.";
+                agentMessage = `I understand. Your body is telling us you need a moment. ${context} Would you like to try a 60-second guided **deep-breathing exercise** now? (Type 'START' to begin)`;
+            } else if (userResponse.includes('no') || userResponse.includes('fine') || userResponse.includes('okay')) {
+                // User Denies Distress
+                newState = 2; // Context Gathering
+                const dominantHand = profile.dominant_hand || 'right';
+                agentMessage = `Thank you for letting me know. I'll continue to monitor. Did you just perform a sudden physical movement with your dominant **${dominantHand}** hand, or is the environment around you very warm? Sometimes that can cause a temporary spike.`;
+            } else {
+                // Clarification needed
+                agentMessage = "I didn't quite catch that. Are you experiencing stress or anxiety right now? Please answer with 'Yes' or 'No'.";
+                setUserInputState(true);
+                return;
+            }
+        } else if (conversationState === 2) { // Context Gathering (After denial)
+            // Agent simply acknowledges and resets to monitoring
+            agentMessage = "Acknowledged. I'll adjust my expectations for a momentary spike and return to quiet monitoring. Feel free to reach out if your feelings change.";
+            newState = 0; // Return to Monitoring
+            resetAlerts();
+        } else if (conversationState === 3) { // Providing Support (Awaiting START)
+            if (userResponse.includes('start') || userResponse.includes('begin')) {
+                // Start Guided Breathing with voice option
+                healthProfile.interventionsUsed++;
+                agentMessage = "Great! I'll guide you through a 4-4-6 breathing exercise. Would you like **voice guidance**? (Type 'VOICE' for voice guidance, or just follow the text below)\n\n**Breathing Exercise (60 seconds):**\n1. **Inhale slowly** for 4 seconds.\n2. **Hold** for 4 seconds.\n3. **Exhale slowly** for 6 seconds.\n4. Repeat.\n\nI will check in when the time is up.";
+                
+                // Check if user wants voice
+                if (userResponse.includes('voice')) {
+                    const breathingInstructions = "Let's begin a calming breathing exercise. Inhale slowly for four seconds... one... two... three... four. Hold your breath for four seconds... one... two... three... four. Now exhale slowly for six seconds... one... two... three... four... five... six. Repeat this cycle. Focus on your breath. Let it anchor you in this moment.";
+                    speakGuidance("Breathing Exercise", breathingInstructions);
+                }
+                
+                // Reset to monitoring after 60 seconds simulation
+                setTimeout(() => {
+                    appendMessage("Thank you for completing the breathing exercise. I'm now returning to quiet monitoring.", 'agent');
+                    conversationState = 0;
+                    setUserInputState(false);
+                    setStatus('monitoring');
+                    resetAlerts();
+                    startSimulation();
+                    updateHealthProfile();
+                }, 60 * 1000 / (10 * SAMPLING_RATE_INTERVAL)); // 60 seconds * (Simulation Speedup Factor)
+            } else if (userResponse.includes('help') || userResponse.includes('emergency')) {
+                // Emergency calming technique with voice
+                healthProfile.interventionsUsed++;
+                agentMessage = "I'll guide you through an emergency grounding technique now. **Voice guidance activated.**\n\nFocus on what I'm saying and follow along.";
+                const emergencyInstructions = "This is an emergency grounding technique. Name five things you can see around you right now. Name four things you can touch. Name three things you can hear. Name two things you can smell. Name one thing you can taste. You are here, you are safe, and this moment will pass.";
+                speakGuidance("Emergency Grounding", emergencyInstructions);
+            } else {
+                agentMessage = "No problem. We can try another time. I'll return to quiet monitoring now.";
+                newState = 0; // Return to Monitoring
+                resetAlerts();
+                startSimulation();
+            }
+        } else if (conversationState === 4) { // Low Arousal Response
+            const lowerResponse = userResponse.toLowerCase();
+            
+            if (lowerResponse.includes('tired') || lowerResponse.includes('exhausted') || lowerResponse.includes('fatigue') || lowerResponse.includes('worn out')) {
+                agentMessage = `I hear you. Fatigue and low energy can really affect how we feel. Here are some gentle suggestions:\n\n• **Take a moment to rest** - Sometimes our bodies need a break, and that's okay.\n• **Stay hydrated** - Even mild dehydration can contribute to fatigue.\n• **Gentle movement** - A short walk or gentle stretching can help boost energy naturally.\n\nWould you like me to check in again in a bit, or is there something specific that might be contributing to your fatigue?`;
+            } else if (lowerResponse.includes('sad') || lowerResponse.includes('down') || lowerResponse.includes('depressed') || lowerResponse.includes('low')) {
+                agentMessage = `Thank you for sharing that with me. Low mood can be really challenging, and your body's low arousal might be reflecting that.\n\n• **You're not alone** - What you're feeling is valid.\n• **Small steps** - Even tiny actions can help. Would you consider stepping outside for a few minutes of fresh air?\n• **Support** - If these feelings persist, talking to a mental health professional can be really helpful.\n\nIs there someone you trust you could reach out to right now?`;
+            } else if (lowerResponse.includes('relaxed') || lowerResponse.includes('calm') || lowerResponse.includes('peaceful')) {
+                agentMessage = "That's wonderful! If you're feeling genuinely relaxed and calm, then low arousal is perfectly normal and healthy. Sometimes our bodies just need a quiet, restful state. I'll continue monitoring, but it sounds like you're in a good place right now. Take care!";
+                newState = 0;
+                resetAlerts();
+            } else {
+                // Default response: acknowledge and return to monitoring without the long message
+                agentMessage = "Understood. I'll continue monitoring quietly.";
+                newState = 0;
+                resetAlerts();
+            }
+        } else if (conversationState === 5) { // Fluctuation Response
+            const lowerResponse = userResponse.toLowerCase();
+            
+            if (lowerResponse.includes('yes') || lowerResponse.includes('unsettled') || lowerResponse.includes('mood') || lowerResponse.includes('swing') || lowerResponse.includes('emotional')) {
+                agentMessage = `I understand. High variability in your responses can feel really unsettling. This pattern sometimes happens when we're having trouble regulating our emotions or when we're highly reactive to what's around us.\n\n**Some strategies that might help:**\n• **Grounding techniques** - Try naming 5 things you can see, 4 you can touch, 3 you can hear, 2 you can smell, 1 you can taste.\n• **Breathing exercise** - Would you like to try the 4-4-6 breathing pattern? (Type 'BREATHE' to start)\n• **Stable environment** - If possible, find a quiet space where you can feel more centered.\n\nWhat's contributing to these fluctuations right now?`;
+            } else if (lowerResponse.includes('breathe') || lowerResponse.includes('voice')) {
+                healthProfile.interventionsUsed++;
+                agentMessage = "Great! Let's do a 60-second breathing exercise. **Voice guidance activated.**\n\n1. **Inhale slowly** for 4 seconds\n2. **Hold** for 4 seconds\n3. **Exhale slowly** for 6 seconds\n4. Repeat this cycle\n\nI'll check in when you're done.";
+                const breathingInstructions = "Let's begin a calming breathing exercise. Inhale slowly for four seconds... one... two... three... four. Hold your breath for four seconds... one... two... three... four. Now exhale slowly for six seconds... one... two... three... four... five... six. Repeat this cycle. Focus on your breath.";
+                speakGuidance("Breathing Exercise", breathingInstructions);
+                setTimeout(() => {
+                    appendMessage("How did that feel? Sometimes breathing exercises can help stabilize emotional fluctuations. I'll continue monitoring your responses.", 'agent');
+                }, 60 * 1000 / (10 * SAMPLING_RATE_INTERVAL));
+            } else if (lowerResponse.includes('no') || lowerResponse.includes('fine') || lowerResponse.includes('okay')) {
+                agentMessage = "Okay, I understand. Sometimes these fluctuations can happen without us noticing them consciously. I'll continue monitoring, and please know I'm here if you want to talk about anything. Feel free to reach out anytime.";
+                newState = 0;
+                resetAlerts();
+            } else {
+                agentMessage = "Thank you for sharing. High variability in arousal can be challenging to navigate. Remember, it's okay to feel this way. Would you like to try some calming techniques, or would you prefer I just continue quietly monitoring?";
+            }
+        }
+        
+        conversationState = newState;
+        appendMessage(agentMessage, 'agent');
+        
+        if (conversationState === 0 || conversationState === 3 && userResponse.includes('start')) {
+            setUserInputState(false);
+            if (conversationState === 0) {
+                startSimulation(); // Resume simulation if back to monitoring
+            }
+        } else {
+            setUserInputState(true);
+        }
+    }
+
+    /**
+     * Resets all alert flags to allow new detections
+     */
+    function resetAlerts() {
+        isAlertTriggered = false;
+        isLowArousalAlertTriggered = false;
+        isFluctuationAlertTriggered = false;
+        sustainedArousalCount = 0;
+        sustainedLowArousalCount = 0;
+        fluctuationCount = 0;
+    }
+
+    /**
+     * Updates the status indicator and text.
+     * @param {string} state - 'monitoring', 'alert', or 'setup'.
+     * @param {string} alertMessage - Optional custom alert message
+     */
+    function setStatus(state, alertMessage = null) {
+        statusDiv.className = 'status-box';
+        if (state === 'monitoring') {
+            statusDiv.classList.add('status-monitoring');
+            statusText.textContent = 'Monitoring Biometric Data...';
+        } else if (state === 'alert') {
+            statusDiv.classList.add('status-alert');
+            statusText.textContent = alertMessage || 'ALERT: Physiological Change Detected!';
+        } else if (state === 'setup') {
+            statusDiv.classList.add('status-setup');
+            statusText.textContent = 'Establishing Baseline...';
+        }
+    }
+
+    // --- Main Logic: Data Loading and Engine Setup ---
+
+    /**
+     * Reads the EDA data and profile, then starts the simulation.
+     */
+    async function initializeAgent() {
+        try {
+            // 1. Load Profile Data
+            const readmeResponse = await fetch(README_FILE);
+            if (!readmeResponse.ok) {
+                throw new Error(`Failed to load profile data: HTTP ${readmeResponse.status} - ${readmeResponse.statusText}`);
+            }
+            const readmeContent = await readmeResponse.text();
+            if (!readmeContent || readmeContent.trim().length === 0) {
+                throw new Error("Profile data file is empty");
+            }
+            profile = parseReadme(readmeContent);
+            displayProfile();
+
+            // 2. Load EDA Data
+            const edaResponse = await fetch(EDA_FILE);
+            if (!edaResponse.ok) {
+                throw new Error(`Failed to load EDA data: HTTP ${edaResponse.status} - ${edaResponse.statusText}. Please check if ${EDA_FILE} exists.`);
+            }
+            const edaContent = await edaResponse.text();
+            if (!edaContent || edaContent.trim().length === 0) {
+                throw new Error("EDA data file is empty");
+            }
+            
+            // Parse metadata from first 2 lines
+            const allLines = edaContent.trim().split('\n');
+            if (allLines.length < 2) {
+                throw new Error("EDA data file must contain at least 2 lines (timestamp and sample rate)");
+            }
+            
+            const parsedStartTimeUnix = parseFloat(allLines[0].trim());
+            const sampleRate = parseFloat(allLines[1].trim());
+            
+            // Validate parsed metadata
+            if (isNaN(parsedStartTimeUnix) || parsedStartTimeUnix <= 0) {
+                throw new Error(`Invalid timestamp in EDA file: "${allLines[0].trim()}"`);
+            }
+            if (isNaN(sampleRate) || sampleRate <= 0) {
+                throw new Error(`Invalid sample rate in EDA file: "${allLines[1].trim()}"`);
+            }
+            
+            // Store the Unix timestamp globally (matching EDA.ipynb: start_time_unix = float(lines[0].strip()))
+            startTimeUnix = parsedStartTimeUnix;
+            
+            // Extract signal data (skip first 2 metadata rows)
+            const signalLines = allLines.slice(2);
+            if (signalLines.length === 0) {
+                throw new Error("EDA data file contains no signal data (only metadata)");
+            }
+            
+            const rawEDAData = signalLines.map(line => parseFloat(line.trim()));
+            
+            // Filter out invalid data and warn if found
+            const invalidValues = rawEDAData.filter(val => isNaN(val));
+            if (invalidValues.length > 0) {
+                console.warn(`Warning: Found ${invalidValues.length} invalid/NaN values in EDA data. These will be excluded.`);
+            }
+            
+            // Filter out NaN values for processing (filters can't handle NaN)
+            const validEDAData = rawEDAData.filter(val => !isNaN(val));
+            
+            if (validEDAData.length === 0) {
+                throw new Error("No valid EDA data found after parsing");
+            }
+            
+            // Store valid raw data for plotting before processing
+            edaData = validEDAData.map(val => ({ raw: val }));
+            
+            // 3. Create EDA Plot with tonic and phasic components (use filtered data)
+            createEDAPlot(validEDAData, parsedStartTimeUnix, sampleRate);
+            
+            // 4. Calculate 60s Rolling Mean
+            calculateRollingMean();
+            
+            // 5. Calculate Baseline and Threshold
+            calculateBaselineAndThreshold();
+            
+            // 6. Initialize VitalCue features
+            healthProfile.sessionStartTime = Date.now();
+            loadTrustedContacts();
+            updateHealthProfile();
+            
+            // 7. Start Simulation
+            appendMessage(`Good news! I've got a good sense of your baseline now. I'll keep tracking how your body responds throughout the session. The simulation is running at a faster pace so we can see patterns more quickly.`, 'agent');
+            startSimulation();
+
+        } catch (error) {
+            appendMessage(`Error loading files: ${error.message}. Please check if ${EDA_FILE} and ${README_FILE} are available.`, 'agent');
+            console.error("Initialization Error:", error);
+        }
+    }
+
+    /**
+     * Calculates the 60-second rolling mean of the EDA signal.
+     */
+    function calculateRollingMean() {
+        const windowSize = SAMPLING_RATE * 60; // 240 samples for 60 seconds at 4Hz
+        
+        for (let i = 0; i < edaData.length; i++) {
+            const start = Math.max(0, i - windowSize + 1);
+            const window = edaData.slice(start, i + 1);
+            const mean = window.reduce((a, b) => a + b.raw, 0) / window.length;
+            edaData[i].mean60s = mean;
+        }
+    }
+
+    /**
+     * Calculates the baseline mean, SD, and alert threshold.
+     */
+    function calculateBaselineAndThreshold() {
+        const baselineMeans = edaData.slice(0, BASELINE_SAMPLES)
+                                    .map(d => d.mean60s)
+                                    .filter(m => !isNaN(m));
+        
+        if (baselineMeans.length === 0) {
+            throw new Error("Could not establish baseline. EDA data is insufficient or invalid.");
+        }
+        
+        const mean = baselineMeans.reduce((a, b) => a + b, 0) / baselineMeans.length;
+        const variance = baselineMeans.map(m => (m - mean) ** 2).reduce((a, b) => a + b, 0) / (baselineMeans.length - 1);
+        const std = Math.sqrt(variance);
+        
+        baseline.mean = mean;
+        baseline.std = std;
+        baseline.threshold = mean + ALERT_SD_MULTIPLIER * std;
+
+        // Display baseline info
+        document.getElementById('b-mean').textContent = baseline.mean.toFixed(4);
+        document.getElementById('b-threshold').textContent = baseline.threshold.toFixed(4);
+    }
+
+    /**
+     * Displays the subject profile information.
+     */
+    function displayProfile() {
+        document.getElementById('p-age').textContent = profile.age || '--';
+        document.getElementById('p-gender').textContent = profile.gender || '--';
+        document.getElementById('p-hand').textContent = profile.dominant_hand || '--';
+        
+        // Caffeine status
+        const noCaffeine = profile.did_you_drink_coffee_today === 'NO' && (profile.did_you_drink_coffee_within_the_last_hour === 'NO' || !profile.did_you_drink_coffee_within_the_last_hour);
+        const caffeineStatus = noCaffeine ? 'No' : 'Yes';
+        document.getElementById('p-caffeine').textContent = caffeineStatus;
+        if (caffeineStatus !== 'No') {
+            document.getElementById('p-caffeine').classList.remove('text-green-700');
+            document.getElementById('p-caffeine').classList.add('text-red-700');
+        } else {
+            document.getElementById('p-caffeine').classList.remove('text-red-700');
+            document.getElementById('p-caffeine').classList.add('text-green-700');
+        }
+        
+        // Smoke status
+        const noSmoke = profile.are_you_a_smoker === 'NO' && (profile.did_you_smoke_within_the_last_hour === 'NO' || !profile.did_you_smoke_within_the_last_hour);
+        const smokeStatus = noSmoke ? 'No' : 'Yes';
+        document.getElementById('p-smoke').textContent = smokeStatus;
+        if (smokeStatus !== 'No') {
+            document.getElementById('p-smoke').classList.remove('text-green-700');
+            document.getElementById('p-smoke').classList.add('text-red-700');
+        } else {
+            document.getElementById('p-smoke').classList.remove('text-red-700');
+            document.getElementById('p-smoke').classList.add('text-green-700');
+        }
+    }
+
+    // --- Simulation Loop and Detection Engine ---
+
+    const SIMULATION_SPEEDUP_FACTOR = 10; // Process 10 samples per 100ms
+    const SAMPLING_RATE_INTERVAL = 1000 / SAMPLING_RATE; // Time per sample (250ms at 4Hz)
+    
+    function startSimulation() {
+        // Run the loop faster: every 100ms, process 10 samples (10x speedup)
+        simulationInterval = setInterval(runDetectionStep, 1000 / SIMULATION_SPEEDUP_FACTOR);
+    }
+
+    function stopSimulation() {
+        if (simulationInterval) {
+            clearInterval(simulationInterval);
+        }
+    }
+
+    function runDetectionStep() {
+        if (simulationIndex >= edaData.length) {
+            stopSimulation();
+            setStatus('monitoring');
+            appendMessage("Simulation Complete. No further data points to process.", 'agent');
+            return;
+        }
+
+        const currentData = edaData[simulationIndex];
+        const currentTimeSeconds = simulationIndex / SAMPLING_RATE;
+
+        // Calculate current UTC time (matching EDA.ipynb format)
+        // Using datetime.utcfromtimestamp equivalent: start_time + pd.Timedelta(seconds=i / sample_rate)
+        let currentTimeDisplay = "0.0 s";
+        if (startTimeUnix !== null && plotTimestamps.length > 0) {
+            // Equivalent to: datetime.utcfromtimestamp(start_time_unix + currentTimeSeconds)
+            currentTimeDisplay = unixToUTCDatetime(startTimeUnix, currentTimeSeconds);
+        } else {
+            currentTimeDisplay = `${currentTimeSeconds.toFixed(1)} s`;
+        }
+
+        // Update real-time monitoring display
+        simTimeSpan.textContent = currentTimeDisplay;
+        currentEdaSpan.textContent = currentData.mean60s.toFixed(4);
+        sustainedCountSpan.textContent = `${sustainedArousalCount} / ${ALERT_WINDOW_SAMPLES} Samples`;
+        
+        // Update plot cursor position (move from left to right as time passes)
+        // Throttle to update every sample for smooth movement
+        if (simulationIndex % 1 === 0) { // Update every sample (can adjust to 2, 4, etc. for performance)
+            updatePlotCursor(simulationIndex);
+        }
+        
+        // Track recent values for fluctuation detection
+        recentValues.push(currentData.mean60s);
+        if (recentValues.length > FLUCTUATION_WINDOW) {
+            recentValues.shift();
+        }
+
+        // Calculate Z-score for current value
+        const zScore = (currentData.mean60s - baseline.mean) / baseline.std;
+        
+        // Update health profile tracking
+        healthProfile.arousalValues.push(currentData.mean60s);
+        if (healthProfile.arousalValues.length > 1000) {
+            healthProfile.arousalValues.shift(); // Keep last 1000 values
+        }
+        
+        // Calculate and store stability score
+        if (recentValues.length >= 10) {
+            const recentMean = recentValues.slice(-10).reduce((a, b) => a + b, 0) / 10;
+            const recentVariance = recentValues.slice(-10).reduce((sum, val) => sum + Math.pow(val - recentMean, 2), 0) / 10;
+            const recentStd = Math.sqrt(recentVariance);
+            const cv = recentMean > 0 ? recentStd / recentMean : 0;
+            healthProfile.stabilityScores.push(cv);
+            if (healthProfile.stabilityScores.length > 100) {
+                healthProfile.stabilityScores.shift();
+            }
+        }
+        
+        // Update health profile display periodically
+        if (simulationIndex % (SAMPLING_RATE * 10) === 0) { // Every 10 seconds
+            updateHealthProfile();
+        }
+        
+        // --- Core Detection Logic ---
+
+        // Only check for alerts if no alert is currently active
+        if (!isAlertTriggered && !isLowArousalAlertTriggered && !isFluctuationAlertTriggered) {
+            
+            // 1. High Arousal Detection
+        if (currentData.mean60s > baseline.threshold) {
+            sustainedArousalCount++;
+                sustainedLowArousalCount = 0; // Reset low arousal counter
+                fluctuationCount = 0; // Reset fluctuation counter
+                
+                // Calculate severity
+                currentSeverity = calculateSeverity(zScore);
+                
+                // Visual feedback: Color based on severity
+                const severityColors = {
+                    mild: 'bg-yellow-100 text-yellow-700',
+                    moderate: 'bg-orange-100 text-orange-700',
+                    severe: 'bg-red-100 text-red-700',
+                    critical: 'bg-red-200 text-red-800'
+                };
+                thresholdStatusDiv.className = `mt-3 p-2 rounded-lg text-center font-bold text-sm ${severityColors[currentSeverity] || severityColors.mild}`;
+                thresholdStatusDiv.textContent = `${currentSeverity.toUpperCase()} AROUSAL DETECTED. Counting down to alert...`;
+
+                if (sustainedArousalCount >= ALERT_WINDOW_SAMPLES) {
+                isAlertTriggered = true;
+                    healthProfile.stressEpisodes++;
+                    
+                    // Record episode
+                    healthProfile.episodes.push({
+                        timestamp: Date.now(),
+                        severity: currentSeverity,
+                        zScore: zScore,
+                        edaValue: currentData.mean60s
+                    });
+                    
+                stopSimulation();
+                    engageChatbot('high', currentSeverity, zScore);
+                    return;
+                }
+            }
+            // 2. Low Arousal Detection
+            else if (zScore < LOW_AROUSAL_THRESHOLD) {
+                sustainedLowArousalCount++;
+                sustainedArousalCount = 0;
+                
+                // Visual feedback: Blue for low arousal
+                thresholdStatusDiv.className = 'mt-3 p-2 rounded-lg text-center font-bold text-sm bg-blue-100 text-blue-700';
+                thresholdStatusDiv.textContent = 'LOW AROUSAL DETECTED. Monitoring...';
+
+                if (sustainedLowArousalCount >= ALERT_WINDOW_SAMPLES) {
+                    isLowArousalAlertTriggered = true;
+                    stopSimulation();
+                    engageChatbot('low');
+                    return;
+                }
+            }
+            // 3. Fluctuation Detection (high variability)
+            else if (recentValues.length >= FLUCTUATION_WINDOW) {
+                const mean = recentValues.reduce((a, b) => a + b, 0) / recentValues.length;
+                const variance = recentValues.reduce((sum, val) => sum + Math.pow(val - mean, 2), 0) / recentValues.length;
+                const stdDev = Math.sqrt(variance);
+                const coefficientOfVariation = stdDev / mean;
+                
+                if (coefficientOfVariation > FLUCTUATION_COEFFICIENT_THRESHOLD) {
+                    fluctuationCount++;
+                    sustainedArousalCount = 0;
+                    sustainedLowArousalCount = 0;
+                    
+                    // Visual feedback: Yellow for fluctuation
+                    thresholdStatusDiv.className = 'mt-3 p-2 rounded-lg text-center font-bold text-sm bg-yellow-100 text-yellow-700';
+                    thresholdStatusDiv.textContent = 'HIGH VARIABILITY DETECTED. Monitoring...';
+
+                    if (fluctuationCount >= ALERT_WINDOW_SAMPLES) {
+                        isFluctuationAlertTriggered = true;
+                        stopSimulation();
+                        engageChatbot('fluctuation');
+                        return;
+            }
+        } else {
+                    fluctuationCount = 0;
+                }
+            }
+            // Normal range
+            else {
+                sustainedArousalCount = 0;
+                sustainedLowArousalCount = 0;
+                fluctuationCount = 0;
+            
+            // Visual feedback: Green for normal
+            thresholdStatusDiv.className = 'mt-3 p-2 rounded-lg text-center font-bold text-sm bg-green-100 text-green-700';
+            thresholdStatusDiv.textContent = 'Arousal is within Normal Range.';
+            }
+        } else {
+            // Alert already triggered, maintain status but don't trigger new alerts
+            sustainedArousalCount = 0;
+            sustainedLowArousalCount = 0;
+            fluctuationCount = 0;
+        }
+
+        simulationIndex++;
+    }
+
+    /**
+     * Initiates the conversational script when the alert is triggered.
+     * @param {string} alertType - 'high', 'low', or 'fluctuation'
+     * @param {string} severity - Severity level for high arousal alerts
+     * @param {number} zScore - Z-score for severity-based responses
+     */
+    function engageChatbot(alertType = 'high', severity = 'mild', zScore = 0) {
+        setStatus('alert');
+        const triggerTimeSeconds = (simulationIndex - 1) / SAMPLING_RATE;
+        
+        // Format trigger time as UTC (matching EDA.ipynb format using datetime.utcfromtimestamp)
+        let triggerTimeDisplay = `${triggerTimeSeconds.toFixed(1)}s`;
+        if (startTimeUnix !== null && plotTimestamps.length > 0) {
+            // Equivalent to: datetime.utcfromtimestamp(start_time_unix + triggerTimeSeconds)
+            triggerTimeDisplay = unixToUTCDatetime(startTimeUnix, triggerTimeSeconds);
+        }
+        
+        console.log(`ALERT: Chatbot engaged at ${triggerTimeDisplay} - Type: ${alertType}, Severity: ${severity}`);
+
+        let agentMessage = "";
+        
+        if (alertType === 'high') {
+            // High arousal alert with severity-based response
+        conversationState = 1; // Transition to Awaiting Stress Confirmation
+        
+            const severityMessages = {
+                mild: {
+                    status: 'NOTICE: Mild Distress Detected',
+                    message: `⚠️ NOTICE at ${triggerTimeDisplay}:\n\nI'm detecting a mild increase in your physiological arousal. This might indicate some stress or heightened awareness.\n\nHow are you feeling right now? Are you experiencing any stress or anxiety? (Type 'Yes' or 'No')`
+                },
+                moderate: {
+                    status: 'ALERT: Moderate Distress Detected',
+                    message: `🚨 **ALERT** at ${triggerTimeDisplay}:\n\nI'm sensing a moderate increase in your physiological arousal. High electrodermal activity can indicate your body's stress response system is activated.\n\n**Are you feeling a heightened sense of stress or anxiety right now?** (Type 'Yes' or 'No')`
+                },
+                severe: {
+                    status: 'ALERT: Severe Distress Detected',
+                    message: `🚨 **SEVERE ALERT** at ${triggerTimeDisplay}:\n\nI'm detecting a significant and sustained increase in your physiological arousal - this indicates severe distress. Your body's stress response system is highly activated.\n\n**Are you feeling a heightened sense of stress or anxiety right now?** (Type 'Yes' or 'No')\n\nI'll also notify your trusted contacts if you'd like.`
+                },
+                critical: {
+                    status: 'EMERGENCY: Critical Distress Detected',
+                    message: `🚨 **CRITICAL ALERT** at ${triggerTimeDisplay}:\n\nCRITICAL distress levels detected. Your physiological responses indicate extreme stress. **Your trusted contacts will be notified automatically.**\n\n**Are you safe right now?** (Type 'Yes' or 'No')\n\nWould you like me to guide you through an emergency calming technique? (Type 'HELP')`
+                }
+            };
+            
+            const response = severityMessages[severity] || severityMessages.mild;
+            setStatus('alert', response.status);
+            agentMessage = response.message;
+            
+            // Auto-escalate for severe and critical
+            if (severity === 'severe' || severity === 'critical') {
+                const sessionMinutes = Math.floor((Date.now() - healthProfile.sessionStartTime) / 60000);
+                escalateToContacts(severity, {
+                    eda: edaData[simulationIndex - 1].mean60s,
+                    sessionMinutes: sessionMinutes,
+                    zScore: zScore
+                });
+            }
+        } else if (alertType === 'low') {
+            // Low arousal alert
+            conversationState = 4; // Low arousal state
+            setStatus('alert', 'NOTICE: Low Arousal Detected');
+            agentMessage = `💙 NOTICE at ${triggerTimeDisplay}:\n\nI've noticed your physiological arousal has been consistently low for a while. Low electrodermal activity can sometimes indicate fatigue, low energy, or feeling disconnected.\n\nHow are you feeling right now? Are you feeling tired, down, or just very relaxed? (Please share how you're feeling)`;
+        } else if (alertType === 'fluctuation') {
+            // Fluctuation alert
+            conversationState = 5; // Fluctuation state
+            setStatus('alert', 'NOTICE: High Variability Detected');
+            agentMessage = `🌊 **NOTICE** at ${triggerTimeDisplay}:\n\nI'm detecting high variability in your physiological responses - your arousal levels are fluctuating quite a bit. This pattern can indicate emotional instability, difficulty regulating emotions, or high reactivity to your environment.\n\n**Are you experiencing mood swings or feeling emotionally unsettled?** (Please share how you're feeling)`;
+        }
+        
+        appendMessage(agentMessage, 'agent');
+        setUserInputState(true);
+    }
+
+    // --- Event Listeners and Initialization ---
+
+    sendButton.addEventListener('click', handleUserInput);
+    userInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') {
+            handleUserInput();
+        }
+    });
+    
+    // Trusted contacts button
+    addContactBtn.addEventListener('click', addTrustedContact);
+
+    /**
+     * Switch between tabs
+     * @param {string} tabName - Name of the tab to switch to
+     */
+    function switchTab(tabName) {
+        // Hide all tab contents
+        document.querySelectorAll('.tab-content').forEach(content => {
+            content.classList.remove('active');
+        });
+        
+        // Remove active class from all tabs
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.classList.remove('active');
+        });
+        
+        // Show selected tab content
+        const selectedTab = document.getElementById(tabName + '-tab');
+        if (selectedTab) {
+            selectedTab.classList.add('active');
+        }
+        
+        // Add active class to clicked tab
+        document.querySelectorAll('.tab').forEach(tab => {
+            if (tab.getAttribute('data-tab') === tabName) {
+                tab.classList.add('active');
+            }
+        });
+        
+        // Resize plot if switching to EDA plot tab
+        if (tabName === 'eda-plot' && typeof Plotly !== 'undefined') {
+            setTimeout(() => {
+                Plotly.Plots.resize(document.getElementById('eda-plot'));
+                // Update cursor position when switching to this tab
+                if (simulationIndex > 0 && plotTimestamps.length > 0) {
+                    updatePlotCursor(simulationIndex);
+                }
+            }, 100);
+        }
+    }
+
+    // Add event listeners for tabs
+    function initializeTabs() {
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.addEventListener('click', function() {
+                const tabName = this.getAttribute('data-tab');
+                switchTab(tabName);
+            });
+        });
+    }
+
+    // Start the whole process
+    window.onload = function() {
+        initializeTabs();
+        initializeAgent();
+    };
+
+</script>
+</body>
+</html>

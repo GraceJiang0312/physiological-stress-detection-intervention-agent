@@ -1,0 +1,18 @@
+# WESAD dataset files — licensed for scientific, non-commercial use only.
+# Do not redistribute the raw dataset in this repo; point users to the
+# official source instead: https://ubi29.informatik.uni-siegen.de/usi/data_wesad.html
+# Citation: Schmidt et al., "Introducing WESAD, a multimodal dataset for
+# Wearable Stress and Affect Detection", ICMI 2018.
+EDA/
+readme/
+
+# OS / editor junk
+.DS_Store
+.idea/
+.ipynb_checkpoints/
+__pycache__/
+*.pyc
+
+# Env / secrets
+.env
+.env.local
